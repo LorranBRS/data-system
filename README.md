@@ -2,6 +2,8 @@
 
 **Business Intelligence open source que roda no navegador.** Importe, transforme, modele e visualize dados com a essência do Power BI, sem instalar nada, sem servidor e sem enviar seus dados para lugar nenhum.
 
+**▶ Experimente agora no navegador: https://lorranbrs.github.io/data-system/** (clique em "Usar dados de exemplo")
+
 ![Data System — app desktop com o projeto de exemplo](docs/desktop.png)
 
 > Status: **v0.1 (alpha)**. As funções principais já funcionam de ponta a ponta. Veja o [roadmap](#roadmap).
