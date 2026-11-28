@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { produce } from 'immer';
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { ColumnInfo, CrossFilter, Project } from '../types';
-import { refreshAll } from '../engine/pipeline';
+import { invalidateAllSources, refreshAll } from '../engine/pipeline';
 import { getDB } from '../engine/duckdb';
 import type { ModelInfo } from '../engine/queryBuilder';
 
@@ -47,10 +47,12 @@ interface State {
   toasts: Toast[];
   editingQueryId: string | null;
   dataViewTable: string | null;
+  /** caminho do arquivo .dsproj aberto (app desktop) */
+  projectPath: string | null;
   dialog: { kind: string; payload?: any } | null;
 
   mutate: (recipe: (p: Project) => void, opts?: { history?: boolean }) => void;
-  setProject: (p: Project, opts?: { refresh?: boolean }) => Promise<void>;
+  setProject: (p: Project, opts?: { refresh?: boolean; path?: string | null }) => Promise<void>;
   undo: () => void;
   redo: () => void;
   setView: (v: View) => void;
@@ -88,6 +90,7 @@ export const useStore = create<State>((set, get) => ({
   toasts: [],
   editingQueryId: null,
   dataViewTable: null,
+  projectPath: null,
   dialog: null,
 
   mutate: (recipe, opts) => {
@@ -101,8 +104,9 @@ export const useStore = create<State>((set, get) => ({
   setProject: async (p, opts) => {
     set({
       project: p, past: [], future: [], activePageId: p.pages[0]?.id ?? '', selectedVisualId: null,
-      crossFilters: {}, editingQueryId: null, focusVisualId: null,
+      crossFilters: {}, editingQueryId: null, focusVisualId: null, projectPath: opts?.path ?? null,
     });
+    try { await idbSet('projectPath', opts?.path ?? null); } catch { /* ignora */ }
     if (opts?.refresh !== false) await get().refresh();
   },
 
@@ -131,6 +135,7 @@ export const useStore = create<State>((set, get) => ({
     set({ refreshing: true });
     try {
       await getDB();
+      if (!only) invalidateAllSources();
       const { schemas, errors } = await refreshAll(get().project, only);
       const merged = only ? { ...get().schemas, ...schemas } : schemas;
       const mergedErrors = only ? { ...get().queryErrors, ...errors } : errors;
@@ -167,14 +172,42 @@ export const useStore = create<State>((set, get) => ({
       set({ engineError: String(e?.message ?? e) });
       return;
     }
+    // app desktop aberto com duplo clique em um .dsproj
+    const startup = await startupProjectFile();
+    if (startup) {
+      try {
+        const { readProjectText } = await import('./projectFile');
+        await get().setProject(await readProjectText(startup.text), { path: startup.path });
+        set({ loaded: true });
+        startAutosave();
+        return;
+      } catch (e: any) {
+        get().toast('Não foi possível abrir o projeto: ' + (e?.message ?? e), 'error');
+      }
+    }
     let saved: Project | undefined;
-    try { saved = (await idbGet('project')) as Project | undefined; } catch { /* sem armazenamento */ }
-    if (saved && saved.version === 1) await get().setProject(saved);
+    let savedPath: string | null = null;
+    try {
+      saved = (await idbGet('project')) as Project | undefined;
+      savedPath = ((await idbGet('projectPath')) as string | null) ?? null;
+    } catch { /* sem armazenamento */ }
+    if (saved && saved.version === 1) await get().setProject(saved, { path: savedPath });
     else set({ activePageId: get().project.pages[0].id });
     set({ loaded: true });
     startAutosave();
   },
 }));
+
+async function startupProjectFile(): Promise<{ path: string; text: string } | null> {
+  const { isDesktop, readLocalFile } = await import('../platform/desktop');
+  if (!isDesktop) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const path = await invoke<string | null>('startup_file');
+    if (!path) return null;
+    return { path, text: new TextDecoder().decode(await readLocalFile(path)) };
+  } catch { return null; }
+}
 
 function fixActivePage() {
   const s = useStore.getState();

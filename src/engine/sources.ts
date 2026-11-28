@@ -4,6 +4,7 @@ import type { FileFormat, QueryDef, SourceDef } from '../types';
 import { exec, registerBuffer } from './duckdb';
 import { qi, ql } from './sql';
 import { sampleCsv } from './sample';
+import { isDesktop, readLocalFile } from '../platform/desktop';
 
 const memBlobs = new Map<string, Uint8Array>();
 
@@ -82,8 +83,16 @@ export async function loadSource(q: QueryDef): Promise<string> {
   const raw = rawTableName(q);
   switch (src.type) {
     case 'file': {
-      const bytes = await getBlob(src.blobKey);
-      if (!bytes) throw new Error(`Arquivo "${src.fileName}" não está mais disponível. Importe-o novamente.`);
+      let bytes: Uint8Array | undefined;
+      // no app desktop, relê o arquivo original do disco (como o Power BI faz ao atualizar)
+      if (src.path && isDesktop) {
+        try {
+          bytes = await readLocalFile(src.path);
+          await putBlob(src.blobKey, bytes);
+        } catch { /* arquivo movido/apagado: usa a cópia salva no projeto */ }
+      }
+      if (!bytes) bytes = await getBlob(src.blobKey);
+      if (!bytes) throw new Error(`Arquivo "${src.path ?? src.fileName}" não está mais disponível. Importe-o novamente.`);
       await loadBytes(raw, q.id, src.format, bytes, src);
       return `SELECT * FROM ${qi(raw)}`;
     }
@@ -114,7 +123,7 @@ export async function loadSource(q: QueryDef): Promise<string> {
 
 export function sourceLabel(src: SourceDef): string {
   switch (src.type) {
-    case 'file': return `${src.format.toUpperCase()} · ${src.fileName}${src.sheet ? ` [${src.sheet}]` : ''}`;
+    case 'file': return `${src.format.toUpperCase()} · ${src.path ?? src.fileName}${src.sheet ? ` [${src.sheet}]` : ''}`;
     case 'url': return `Web · ${src.url}`;
     case 'sql': return 'Consulta SQL';
     case 'manual': return 'Dados inseridos manualmente';

@@ -11,7 +11,8 @@ import { Dialogs } from '../dialogs/Dialogs';
 import { MenuProvider } from '../ui/primitives';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { deleteVisual, duplicateVisual } from '../store/actions';
-import { saveProjectFile } from '../store/projectFile';
+import { saveProject } from '../store/projectFile';
+import { fileName, setWindowTitle } from '../platform/desktop';
 
 const NAV: { id: View; label: string; icon: React.ReactNode }[] = [
   { id: 'report', label: 'Relatório', icon: <BarChart3 size={20} /> },
@@ -27,7 +28,13 @@ export function App() {
   const engineError = useStore((s) => s.engineError);
   const toasts = useStore((s) => s.toasts);
 
+  const projectName = useStore((s) => s.project.name);
+  const projectPath = useStore((s) => s.projectPath);
+
   useEffect(() => { useStore.getState().init(); }, []);
+  useEffect(() => {
+    setWindowTitle(`${projectName}${projectPath ? ` (${fileName(projectPath)})` : ''} · Data System`);
+  }, [projectName, projectPath]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,7 +42,8 @@ export function App() {
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       const st = useStore.getState();
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveProjectFile(st.project); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject({ saveAs: e.shiftKey }); return; }
+      if (mod && e.key.toLowerCase() === 'o' && !typing) { e.preventDefault(); window.dispatchEvent(new Event('ds:open-project')); return; }
       if (typing || st.dialog) return;
       if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); st.undo(); }
       else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); st.redo(); }

@@ -10,7 +10,7 @@ export interface ColumnInfo {
 export type FileFormat = 'csv' | 'tsv' | 'json' | 'parquet' | 'xlsx';
 
 export type SourceDef =
-  | { type: 'file'; format: FileFormat; fileName: string; blobKey: string; sheet?: string; delimiter?: string; header?: boolean }
+  | { type: 'file'; format: FileFormat; fileName: string; blobKey: string; sheet?: string; delimiter?: string; header?: boolean; /** caminho no disco (app desktop): "Atualizar" relê o arquivo */ path?: string }
   | { type: 'url'; format: FileFormat; url: string }
   | { type: 'sql'; sql: string }
   | { type: 'manual'; columns: string[]; rows: string[][] }

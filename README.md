@@ -2,6 +2,8 @@
 
 **Business Intelligence open source que roda no navegador.** Importe, transforme, modele e visualize dados com a essência do Power BI, sem instalar nada, sem servidor e sem enviar seus dados para lugar nenhum.
 
+![Data System — app desktop com o projeto de exemplo](docs/desktop.png)
+
 > Status: **v0.1 (alpha)**. As funções principais já funcionam de ponta a ponta. Veja o [roadmap](#roadmap).
 
 ## Por que o Data System?
@@ -78,6 +80,24 @@ npm run build      # build de produção em dist/ (site estático)
 
 O build é um site 100% estático: pode ser hospedado no GitHub Pages, Netlify, Vercel ou em qualquer servidor de arquivos.
 
+## App desktop (Windows, macOS, Linux)
+
+O mesmo código vira um aplicativo instalável com [Tauri 2](https://tauri.app). Comparado ao navegador, ele oferece:
+
+- **Atualizar relê os arquivos do disco**: as fontes importadas guardam o caminho original, como no Power BI Desktop
+- **Salvar / Salvar como** direto no arquivo `.dsproj` (Ctrl+S / Ctrl+Shift+S) e abrir com Ctrl+O
+- **Duplo clique em um `.dsproj`** abre o projeto (associação de arquivo criada pelo instalador)
+- Diálogos nativos de arquivos e uma janela própria, sem barra de endereço
+
+Requisitos extras: [Rust](https://rustup.rs) e, no Windows, o Visual Studio Build Tools com "Desenvolvimento para desktop com C++" (o WebView2 já vem no Windows 10/11).
+
+```bash
+npm run desktop          # abre o app em modo de desenvolvimento
+npm run desktop:build    # gera os instaladores em src-tauri/target/release/bundle/
+```
+
+No Windows são gerados um instalador `.exe` (NSIS) e um `.msi`.
+
 ## Arquitetura
 
 ```
@@ -95,13 +115,16 @@ src/
   transform/    editor de consultas
   views/        exibições de dados, modelo e SQL
   dialogs/      obter dados, medidas, relacionamentos…
+  platform/     integração com o app desktop (diálogos e arquivos nativos)
+src-tauri/      app desktop (Rust + Tauri 2): leitura/gravação de arquivos, instaladores
 ```
 
 **Tecnologias:** React 18, TypeScript, Vite, DuckDB-WASM, Apache ECharts, react-grid-layout, SheetJS, zustand e immer.
 
 ## Roadmap
 
-- [ ] Versão desktop (Tauri) com acesso direto a arquivos e bancos locais
+- [x] Versão desktop (Tauri) com acesso direto a arquivos locais
+- [ ] Pasta de arquivos como fonte (combinar todos os CSV/Excel de uma pasta)
 - [ ] Conectores: PostgreSQL, MySQL, SQL Server, Google Sheets e APIs REST
 - [ ] Inteligência de tempo no DAX (`TOTALYTD`, `SAMEPERIODLASTYEAR`, `DATEADD`) e `ALL`/`REMOVEFILTERS`
 - [ ] Colunas calculadas em DAX e tabelas calculadas

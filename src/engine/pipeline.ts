@@ -11,6 +11,11 @@ export function invalidateSource(queryId: string) {
   sourceCache.delete(queryId);
 }
 
+/** Força reler todas as fontes (arquivos no disco, URLs) na próxima execução. */
+export function invalidateAllSources() {
+  sourceCache.clear();
+}
+
 async function baseSql(q: QueryDef): Promise<string> {
   const hash = JSON.stringify(q.source);
   const cached = sourceCache.get(q.id);

@@ -5,6 +5,7 @@ import { uid, useStore } from '../store/store';
 import { detectFormat, excelSheets, putBlob } from '../engine/sources';
 import { uniqueQueryName } from '../store/actions';
 import { calendarSql } from '../engine/sample';
+import { isDesktop, pickDataFiles } from '../platform/desktop';
 import { Field, Modal } from '../ui/primitives';
 import { query } from '../engine/duckdb';
 import { col, isDateType, qi } from '../engine/sql';
@@ -65,7 +66,7 @@ function Actions({ disabled, onLoad, onTransform }: { disabled?: boolean; onLoad
   );
 }
 
-interface PendingFile { file: File; format: FileFormat; bytes: Uint8Array; sheets?: string[]; chosen: string[] }
+interface PendingFile { file: { name: string }; path?: string; format: FileFormat; bytes: Uint8Array; sheets?: string[]; chosen: string[] }
 
 function FileTab({ onDone }: { onDone: Done }) {
   const input = useRef<HTMLInputElement>(null);
@@ -75,21 +76,27 @@ function FileTab({ onDone }: { onDone: Done }) {
   const [header, setHeader] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
-  const add = async (list: FileList | null) => {
-    if (!list) return;
+  const addItems = async (items: { name: string; bytes: Uint8Array; path?: string }[]) => {
     setErr(null);
     const out: PendingFile[] = [];
-    for (const file of Array.from(list)) {
-      const format = detectFormat(file.name);
-      if (!format) { setErr(`Formato não suportado: ${file.name}`); continue; }
-      const bytes = new Uint8Array(await file.arrayBuffer());
+    for (const it of items) {
+      const format = detectFormat(it.name);
+      if (!format) { setErr(`Formato não suportado: ${it.name}`); continue; }
       let sheets: string[] | undefined;
       if (format === 'xlsx') {
-        try { sheets = await excelSheets(bytes); } catch (e: any) { setErr(`Não foi possível ler ${file.name}: ${e?.message ?? e}`); continue; }
+        try { sheets = await excelSheets(it.bytes); } catch (e: any) { setErr(`Não foi possível ler ${it.name}: ${e?.message ?? e}`); continue; }
       }
-      out.push({ file, format, bytes, sheets, chosen: sheets ? [sheets[0]] : [] });
+      out.push({ file: { name: it.name }, path: it.path, format, bytes: it.bytes, sheets, chosen: sheets ? [sheets[0]] : [] });
     }
     setFiles((f) => [...f, ...out]);
+  };
+  const add = async (list: FileList | null) => {
+    if (!list) return;
+    await addItems(await Promise.all(Array.from(list).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
+  };
+  const browse = async () => {
+    if (!isDesktop) { input.current?.click(); return; }
+    try { await addItems(await pickDataFiles()); } catch (e: any) { setErr(String(e?.message ?? e)); }
   };
 
   const build = async () => {
@@ -99,12 +106,12 @@ function FileTab({ onDone }: { onDone: Done }) {
       await putBlob(blobKey, f.bytes);
       if (f.format === 'xlsx') {
         for (const sheet of f.chosen) {
-          qs.push({ id: uid('q'), name: uniqueQueryName(f.chosen.length > 1 ? sheet : f.file.name), load: true, steps: [], source: { type: 'file', format: 'xlsx', fileName: f.file.name, blobKey, sheet } });
+          qs.push({ id: uid('q'), name: uniqueQueryName(f.chosen.length > 1 ? sheet : f.file.name), load: true, steps: [], source: { type: 'file', format: 'xlsx', fileName: f.file.name, blobKey, sheet, path: f.path } });
         }
       } else {
         qs.push({
           id: uid('q'), name: uniqueQueryName(f.file.name), load: true, steps: [],
-          source: { type: 'file', format: f.format, fileName: f.file.name, blobKey, ...(f.format === 'csv' ? { delimiter: delim || undefined, header } : {}) },
+          source: { type: 'file', format: f.format, fileName: f.file.name, blobKey, path: f.path, ...(f.format === 'csv' ? { delimiter: delim || undefined, header } : {}) },
         });
       }
     }
@@ -119,7 +126,7 @@ function FileTab({ onDone }: { onDone: Done }) {
     <div className="form">
       <div
         className={'dropzone' + (over ? ' over' : '')}
-        onClick={() => input.current?.click()}
+        onClick={browse}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}
@@ -134,7 +141,7 @@ function FileTab({ onDone }: { onDone: Done }) {
         <div key={i} className="file-row">
           {f.format === 'xlsx' ? <FileSpreadsheet size={18} /> : f.format === 'json' ? <Braces size={18} /> : f.format === 'parquet' ? <Database size={18} /> : <FileText size={18} />}
           <div className="grow">
-            <b>{f.file.name}</b> <span className="muted small">{(f.bytes.length / 1024).toFixed(0)} KB · {f.format.toUpperCase()}</span>
+            <b>{f.file.name}</b> <span className="muted small">{(f.bytes.length / 1024).toFixed(0)} KB · {f.format.toUpperCase()}{f.path ? ' · será relido do disco ao atualizar' : ''}</span>
             {f.sheets && (
               <div className="chips">
                 {f.sheets.map((s) => (

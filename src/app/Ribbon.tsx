@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3, Calculator, CalendarDays, ClipboardPaste, Database, FilePlus2, FolderOpen, HelpCircle, Keyboard, Network, Palette, Plus,
   Printer, Redo2, RefreshCw, Save, Sparkles, Type, Undo2, Wand2, Code2, Github, Sigma, Table2, Filter,
 } from 'lucide-react';
 import { useStore } from '../store/store';
 import { addPage, addVisual } from '../store/actions';
-import { readProjectFile, saveProjectFile } from '../store/projectFile';
+import { openProjectDesktop, readProjectFile, saveProject } from '../store/projectFile';
+import { isDesktop } from '../platform/desktop';
 import { THEMES } from '../lib/themes';
 import { useMenu } from '../ui/primitives';
 import { VISUALS } from '../visuals/defs';
@@ -24,6 +25,12 @@ export function Ribbon() {
   const fileInput = useRef<HTMLInputElement>(null);
   const menu = useMenu();
   const [editingName, setEditingName] = useState(false);
+
+  const openProject = () => { if (isDesktop) openProjectDesktop(); else fileInput.current?.click(); };
+  useEffect(() => {
+    window.addEventListener('ds:open-project', openProject);
+    return () => window.removeEventListener('ds:open-project', openProject);
+  }, []);
 
   const open = async (f: File) => {
     try {
@@ -45,7 +52,7 @@ export function Ribbon() {
       <div className="titlebar">
         <div className="brand"><svg width="20" height="20" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#fff" opacity=".18" /><rect x="7" y="17" width="4" height="8" rx="1" fill="#fff" /><rect x="14" y="11" width="4" height="14" rx="1" fill="#fff" /><rect x="21" y="6" width="4" height="19" rx="1" fill="#ffd23f" /></svg>Data System</div>
         <div className="qa">
-          <button className="icon-btn light" title="Salvar (Ctrl+S)" onClick={() => saveProjectFile(project)}><Save size={15} /></button>
+          <button className="icon-btn light" title="Salvar (Ctrl+S)" onClick={() => saveProject()}><Save size={15} /></button>
           <button className="icon-btn light" title="Desfazer (Ctrl+Z)" disabled={!canUndo} onClick={() => st().undo()}><Undo2 size={15} /></button>
           <button className="icon-btn light" title="Refazer (Ctrl+Y)" disabled={!canRedo} onClick={() => st().redo()}><Redo2 size={15} /></button>
         </div>
@@ -61,8 +68,9 @@ export function Ribbon() {
       <div className="rb-tabs">
         <button className="rb-file" onClick={(e) => menu(e.currentTarget.getBoundingClientRect(), [
           { label: 'Novo relatório', icon: <FilePlus2 size={14} />, onClick: () => st().openDialog('newProject') },
-          { label: 'Abrir projeto (.dsproj)…', icon: <FolderOpen size={14} />, onClick: () => fileInput.current?.click() },
-          { label: 'Salvar como arquivo (.dsproj)', icon: <Save size={14} />, onClick: () => saveProjectFile(project) },
+          { label: 'Abrir projeto (.dsproj)…  Ctrl+O', icon: <FolderOpen size={14} />, onClick: openProject },
+          { label: isDesktop ? 'Salvar  Ctrl+S' : 'Salvar em arquivo (.dsproj)  Ctrl+S', icon: <Save size={14} />, onClick: () => saveProject() },
+          ...(isDesktop ? [{ label: 'Salvar como…  Ctrl+Shift+S', onClick: () => saveProject({ saveAs: true }) }] : []),
           { separator: true },
           { label: 'Abrir projeto de exemplo', icon: <Sparkles size={14} />, onClick: () => st().openDialog('loadSample') },
           { label: 'Exportar para PDF / imprimir', icon: <Printer size={14} />, onClick: () => { st().setView('report'); setTimeout(() => window.print(), 300); } },
